@@ -17,12 +17,12 @@ Trước khi 5 người checkout nhánh cá nhân, **Nhóm trưởng (Sang)** ch
 1. **`ActionType.java` & `ActionTypeTest.java`:** Thêm sẵn 4 action mới (`GET_ALL_USERS`, `UPDATE_AUCTION`, `DELETE_AUCTION`, `CONFIRM_PAYMENT`).
 2. **Khai báo đầy đủ 5 chữ ký dạng `default` method trong Interface DAO:** `ItemDAO` (`update`, `deleteById`) và `AuctionDAO` (`findAllAuctions`, `deleteAuction`, `updateAuction`) đúng theo Contract 2 (mặc định ném `UnsupportedOperationException` để 6 lớp cài đặt hiện có như `*DAOMySQLImpl`, `Stub*DAO`, `InMemory*DAO` vẫn biên dịch xanh trên `dev` mà Sang không phải chạm vào file của Minh và Quân).
 3. **Khai báo stub chữ ký trong `AuctionService.java` & đủ 7 method trong `AuctionClient.java`:** Gồm `getAllAuctions`, `updateAuctionItem`, `deleteAuction`, `confirmPayment` (bên `AuctionService`) và `getAuctions(boolean)`, `getAllUsers()`, `updateAuction(Map)`, `deleteAuction(String)`, `confirmPayment(String)`, `addDisconnectListener(Consumer<String>)`, `removeDisconnectListener(Consumer<String>)` (bên `AuctionClient`) để cả 5 người **import, gọi hàm và biên dịch ngay lập tức** mà không ai phải đợi ai!
-4. **Quy chuẩn Checkstyle chung khi code `w12`:** Mặc dù `pom.xml` hiện vẫn giữ `<failsOnError>false</failsOnError>` tới Đợt cuối, cả 5 thành viên **bắt buộc** tự chạy `mvn checkstyle:check -Dcheckstyle.configLocation=config/checkstyle.xml` cho các file mới/sửa của mình trước khi mở PR để tránh dồn lỗi sang Minh.
+4. **Quy chuẩn Checkstyle & Coverage chung khi code `w12`:** Mặc dù `pom.xml` hiện vẫn giữ `<failsOnError>false</failsOnError>` tới Đợt cuối, cả 5 thành viên **bắt buộc** tự chạy `mvn checkstyle:check -Dcheckstyle.configLocation=config/checkstyle.xml` cho các file mới/sửa của mình trước khi mở PR để tránh dồn lỗi sang Minh; đồng thời giữ code trong 3 Controller JavaFX mới (`ItemDetailController`, `AdminDashboardController`, `SellerDashboardController`) thật gọn (tách logic xử lý dữ liệu ra Helper có JUnit test) để cổng JaCoCo $\ge 60\%$ ở Đợt cuối đạt dễ dàng.
 
 > [!IMPORTANT]
 > **Nếu chưa kịp làm Bước 0 trên `dev`:**
 > - **Backend (Minh, Quân, Sang):** Minh chỉ sửa `*DAO*`; Quân viết logic trên nhánh của Quân dựa theo đúng chữ ký Contract ở Phần 2 (dùng mock/stub `ItemDAO`/`AuctionDAO` trong test); Sang viết `ClientHandler` dựa theo chữ ký `AuctionService` đã chốt.
-> - **Frontend (Hùng, Tuấn):** Tuấn tạo riêng `ItemDetailView`/`ItemDetailController` và helper test không đụng `AuctionClient.java` (chỉ gọi `AuctionClient.getInstance()` ở bước nối nút hoặc tạm tách interface callback); Hùng sở hữu toàn bộ sửa đổi trong `AuctionClient.java`.
+> - **Frontend (Hùng, Tuấn, Quân, Sang):** Quân tạo riêng `ItemDetailView`/`ItemDetailController` + `ItemDetailHelper` (chỉ gọi `getAuctionDetail`/`subscribeAuction` vốn đã có sẵn trong `AuctionClient`); Tuấn chỉ giữ `BiddingRoom*` (không đụng `AuctionClient.java` trừ gọi `AuctionClient.getInstance()` theo chữ ký Bước 0); Sang làm `AdminDashboard*`; Hùng sở hữu toàn bộ sửa đổi trong `AuctionClient.java`.
 
 ### 1.2. Quy tắc 2 — Ma trận Sở hữu File Tuyệt đối (File Ownership Matrix)
 Mỗi thành viên **CHỈ ĐƯỢC SỬA** các file trong cột của mình (ngoại trừ commit Bước 0 của Sang):
@@ -30,10 +30,10 @@ Mỗi thành viên **CHỈ ĐƯỢC SỬA** các file trong cột của mình (n
 | Thành viên | Tập file sở hữu độc quyền (Không ai khác được sửa vào) | Cách test độc lập không cần chờ đồng đội |
 | :--- | :--- | :--- |
 | **Hoàng Thế Công Minh** | • `ItemDAO.java`, `ItemDAOMySQLImpl.java`<br>• `AuctionDAO.java`, `AuctionDAOMySQLImpl.java`<br>• `ItemDAOTest.java`, `AuctionDAOTest.java`<br>• `pom.xml` *(chốt ở đợt cuối)*, các file domain còn sót Checkstyle (`User`, `Bidder`, `Seller`, `Admin`, `Item*`) | Test trực tiếp bằng H2 `TestDatabase.inMemory()`, không cần `AuctionService` hay `Server`. |
-| **Trần Mạnh Quân** | • `Auction.java`, `AuctionManager.java`, `AuctionService.java`<br>• `AuctionServiceTest.java`, `AuctionEdgeCasesTest.java` | Dùng In-Memory Fake/Stub DAO có sẵn trong `AuctionServiceTest` (không phụ thuộc MySQL DAO của Minh hay `ClientHandler` của Sang). |
-| **Lê Đức Thiện Sang** | • `ActionType.java`, `ActionTypeTest.java`<br>• `ClientHandler.java`, `FullSystemE2ETest.java`<br>• `.github/workflows/maven-ci.yml` | Test `ClientHandler` với `AuctionService` + `TestDatabase.inMemory()` qua TCP Socket cục bộ, không cần Client JavaFX. |
-| **Đỗ Mạnh Hùng** | • `AuctionClient.java`, `AuctionClientTest.java`<br>• `AuctionListView.fxml`, `AuctionListController.java`<br>• `CreateAuctionView.fxml`, `CreateAuctionController.java`<br>• `SellerDashboardView.fxml`, `SellerDashboardController.java`<br>• `AdminDashboardView.fxml`, `AdminDashboardController.java` | Test `AuctionClient` bằng `ServerSocket` giả lập trả JSON mẫu theo Contract Phần 2 (không cần `ServerApp` thật). |
-| **Lê Anh Tuấn** | • `ItemDetailView.fxml`, `ItemDetailController.java`<br>• `BiddingRoomView.fxml`, `BiddingRoomController.java`<br>• `BiddingRoomHelper.java`, `ItemDetailHelper.java`<br>• `BiddingRoomHelperTest.java`, `ItemDetailHelperTest.java` | Tách logic parse JSON / trạng thái / điều kiện hiển thị sang `*Helper.java` và viết JUnit 5 test thuần (không cần Server hay JavaFX Toolkit). |
+| **Trần Mạnh Quân** | • `Auction.java`, `AuctionManager.java`, `AuctionService.java`<br>• `AuctionServiceTest.java`, `AuctionEdgeCasesTest.java`<br>• `ItemDetailView.fxml`, `ItemDetailController.java`<br>• `ItemDetailHelper.java`, `ItemDetailHelperTest.java` | Backend dùng In-Memory DAO có sẵn trong `AuctionServiceTest`; phần `ItemDetailView` dùng `getAuctionDetail`/`subscribeAuction` đã có sẵn (tách logic sang `ItemDetailHelper` test JUnit 5 thuần, làm song song trên nhánh riêng). |
+| **Lê Đức Thiện Sang** | • `ActionType.java`, `ActionTypeTest.java`<br>• `ClientHandler.java`, `FullSystemE2ETest.java`<br>• `AdminDashboardView.fxml`, `AdminDashboardController.java`<br>• `.github/workflows/maven-ci.yml` | Test `ClientHandler` với `AuctionService` + `TestDatabase.inMemory()` qua TCP Socket cục bộ; phần `AdminDashboard` dùng sẵn signature `AuctionClient` từ Bước 0 (hoặc nhánh `feature/w12-sang/admin-dashboard` song song Frontend). |
+| **Đỗ Mạnh Hùng** | • `AuctionClient.java`, `AuctionClientTest.java`<br>• `AuctionListView.fxml`, `AuctionListController.java`<br>• `CreateAuctionView.fxml`, `CreateAuctionController.java`<br>• `SellerDashboardView.fxml`, `SellerDashboardController.java` | Test `AuctionClient` bằng `ServerSocket` giả lập trả JSON mẫu theo Contract Phần 2 (không cần `ServerApp` thật). |
+| **Lê Anh Tuấn** | • `BiddingRoomView.fxml`, `BiddingRoomController.java`<br>• `BiddingRoomHelper.java`, `BiddingRoomHelperTest.java` | Tách logic trạng thái `PAID` / điều kiện hiển thị sang `BiddingRoomHelper.java` và viết JUnit 5 test thuần (không cần Server hay JavaFX Toolkit). |
 
 ### 1.3. Quy tắc 3 — Không Đổi Hành Vi Mặc Định Của API Cũ
 - Lệnh `GET_AUCTIONS` với payload rỗng `{}` **vẫn mặc định `includeClosed = false`** (chỉ trả `OPEN` và `RUNNING`) để toàn bộ test cũ (`FullSystemE2ETest`, `AuctionListControllerTest`...) không bị gãy. Chỉ khi gửi `{"includeClosed": true}` mới trả thêm `FINISHED`, `PAID`, `CANCELED`.
@@ -147,8 +147,8 @@ Tổng số `ActionType` sau khi mở rộng là **18 actions** (14 cũ + 4 mớ
    ```
 5. **Đường dẫn FXML mới chuẩn (chốt chung cho `SceneManager`):**
    - `/fxml/SellerDashboardView.fxml` (`SellerDashboardController`) — do **Hùng** tạo.
-   - `/fxml/AdminDashboardView.fxml` (`AdminDashboardController`) — do **Hùng** tạo.
-   - `/fxml/ItemDetailView.fxml` (`ItemDetailController`) — do **Tuấn** tạo.
+   - `/fxml/AdminDashboardView.fxml` (`AdminDashboardController`) — do **Sang** tạo.
+   - `/fxml/ItemDetailView.fxml` (`ItemDetailController`) — do **Quân** tạo.
    - Quy ước truyền dữ liệu trước khi mở `ItemDetailView` hoặc `CreateAuctionView` (chế độ Edit):
      - Dùng `SceneManager.getInstance().switchScene(...)` trả về Controller rồi gọi `controller.initData(auctionId)` (với `ItemDetailController`) hoặc `controller.initEditData(auctionId)` (với `CreateAuctionController`), kết hợp fallback `AuctionListController.getSelectedAuctionId()` nếu cần.
 
@@ -173,37 +173,47 @@ Tổng số `ActionType` sau khi mở rộng là **18 actions** (14 cũ + 4 mớ
 
 ---
 
-### 👤 2. TRẦN MẠNH QUÂN — Nghiệp Vụ `AuctionService` (Sửa/Xóa, Lấy Toàn Bộ, `PAID`)
-* **Nhánh làm việc:** `feature/w12-quan/service-crud-and-paid`
-* **Công việc cụ thể (dùng Fake/Stub DAO để chạy test độc lập với Minh):**
-  1. **Trong `AuctionManager.java` & `Auction.java`:**
+### 👤 2. TRẦN MẠNH QUÂN — Nghiệp Vụ `AuctionService` & Màn `ItemDetailView`
+* **Nhánh làm việc:** `feature/w12-quan/service-crud-and-paid` *(Backend)* và tách riêng `feature/w12-quan/item-detail-view` *(Frontend song song — chuyển bớt từ Tuấn sang; **không gộp chung code Backend và Frontend vào 1 nhánh/PR** để merge độc lập từng đợt)*.
+* **Công việc cụ thể:**
+  1. **Trong `AuctionManager.java` & `Auction.java` (Backend — dùng Fake/Stub DAO test độc lập với Minh):**
      - Thêm `AuctionManager.removeAuction(String auctionId)` và `AuctionManager.getAllAuctions()`.
      - Bổ sung hàm `updateDetails(Item, double, LocalDateTime, LocalDateTime)` trên `Auction` (bỏ `final` ở `item`, `bidIncrement`, `startTime` trong `Auction.java`) để cập nhật trực tiếp dưới `lock` khi `bidHistory.isEmpty()` — không tạo instance `Auction` mới để giữ nguyên entry trong `AuctionManager` và giữ nguyên danh sách `observers` push realtime.
      - Trong `Auction.confirmPayment()`: kiểm tra `status == FINISHED` và `currentWinner != null`, chuyển `this.status = AuctionStatus.PAID` và gọi `notifyStatusChanged(AuctionStatus.PAID)` sau khi nhả khóa.
-  2. **Trong `AuctionService.java`:**
+  2. **Trong `AuctionService.java` (Backend):**
      - `getAllAuctions()`: nạp cả phiên đã đóng/hủy từ `auctionDAO.findAllAuctions()` qua `hydrateAuction` (chú ý không ghi đè phiên đang chạy trong `AuctionManager`), trả danh sách sắp theo thời gian mới nhất.
      - `updateAuctionItem(...)`: kiểm tra quyền chủ phiên/`ADMIN`, giữ nguyên `ItemType` gốc của phiên (không cho đổi loại; nếu `itemParams` có `"type"` khác loại gốc thì báo lỗi, bỏ trống thì giữ loại gốc), kiểm tra chưa có lượt bid (`bidHistory.isEmpty()`), validate `bidIncrement > 0`, `endTime.isAfter(startTime)`. **Bắt buộc giữ nguyên `existingItem.getId()` và `existingItem.getCreatedAt()`** (không gọi `ItemFactory.createItem(...)` vì sẽ sinh UUID mới làm `UPDATE items ... WHERE id=?` sai ID), cập nhật trong bộ nhớ và gọi `auctionDAO.updateAuction(...)` để đồng bộ cả `items` lẫn `auctions` trong DB.
      - `deleteAuction(...)`: kiểm tra quyền chủ phiên/`ADMIN`, chặn xóa nếu phiên đang `RUNNING` hoặc `!bidHistory.isEmpty()`, gọi `auctionDAO.deleteAuction(...)` và `auctionManager.removeAuction(...)`.
      - `confirmPayment(...)`: kiểm tra đúng `currentWinner` (hoặc `ADMIN`), chuyển `FINISHED` $\rightarrow$ `PAID`, lưu `auctionDAO.updateStatus(auctionId, AuctionStatus.PAID)`.
-  3. **Kiểm thử & Checkstyle:** Viết Unit Test đầy đủ trong `AuctionServiceTest.java` / `AuctionEdgeCasesTest.java` (test sửa thành công, sửa khi đã có bid bị ném lỗi, xóa sai quyền bị chặn, `confirmPayment` thành công & lỗi nếu không phải winner), giữ 0 lỗi Checkstyle.
+  3. **Xây dựng màn hình Chi tiết Sản phẩm riêng (`ItemDetailView.fxml`, `ItemDetailController.java`, `ItemDetailHelper.java` — Mục 3.1.6):**
+     - Giao diện đồng bộ `theme.css` (Ocean Blue), nhận `auctionId` qua `initData(String)` (fallback `AuctionListController.getSelectedAuctionId()`), gọi `AuctionClient.getInstance().getAuctionDetail(...)` (đã có sẵn).
+     - Hiển thị đầy đủ: tên sản phẩm, loại (`ELECTRONICS`/`ART`/`VEHICLE`), thông số kỹ thuật (`specificDetails`), mô tả chi tiết (`description`), người bán, giá khởi điểm, giá hiện tại, bước giá, người dẫn đầu, số lượt bid, giờ bắt đầu, giờ kết thúc, trạng thái.
+     - Nút **"Vào phòng đấu giá"** (gọi `subscribeAuction`, rồi chuyển sang `/fxml/BiddingRoomView.fxml` và **hứng Controller từ `SceneManager.switchScene(...)` để gọi thẳng `controller.initData(this.currentAuctionId)`**, tránh phụ thuộc fallback `AuctionListController.getSelectedAuctionId()` khi đi từ `SellerDashboard`) và nút **"← Quay lại Sảnh"**.
+  4. **Kiểm thử & Checkstyle:**
+     - Backend: viết Unit Test đầy đủ trong `AuctionServiceTest.java` / `AuctionEdgeCasesTest.java` (test sửa thành công, sửa khi đã có bid bị ném lỗi, xóa sai quyền bị chặn, `confirmPayment` thành công & lỗi nếu không phải winner).
+     - Frontend: tạo `ItemDetailHelperTest.java` (JUnit 5 thuần format chi tiết sản phẩm & parse dữ liệu), giữ 0 lỗi Checkstyle theo `config/checkstyle.xml`.
 
 ---
 
-### 👤 3. LÊ ĐỨC THIỆN SANG — Protocol `ActionType`, `ClientHandler` & CI Gate
-* **Nhánh làm việc:** `feature/w12-sang/protocol-dispatch-and-ci`
+### 👤 3. LÊ ĐỨC THIỆN SANG — Protocol `ActionType`, `ClientHandler`, `AdminDashboard` & CI Gate
+* **Nhánh làm việc:** `feature/w12-sang/protocol-dispatch-and-ci` *(Backend)* và tách riêng `feature/w12-sang/admin-dashboard` *(Frontend song song ngay sau Bước 0; **không gộp chung Backend và Frontend vào 1 nhánh/PR** để merge độc lập từng đợt)*.
 * **Công việc cụ thể:**
   1. **Thực hiện Bước 0 (trước khi cả nhóm tách nhánh):** Mở rộng `ActionType.java` (18 actions), cập nhật `ActionTypeTest.java`, khai báo signature interface ở `ItemDAO`/`AuctionDAO`/`AuctionService`/`AuctionClient` và merge lên `dev`.
   2. **Trong `ClientHandler.java`:**
      - Cập nhật `handleGetAuctions(Request)` đọc tham số tùy chọn `includeClosed`: `false` gọi `auctionService.getActiveAuctions()`, `true` gọi `auctionService.getAllAuctions()`.
      - Thêm `handleGetAllUsers()`: kiểm tra chặt `currentUser != null && currentUser.getRole() == Role.ADMIN` trên phiên socket (không tin `userId`/`role` client gửi lên vì `resolveUserId` ưu tiên `explicitId`), gọi `userService.getAllUsers()`, map qua `toUserMap(...)` trả về Client.
      - Thêm `handleUpdateAuction(Request)` (chuyển cả `"type"` nếu request có gửi vào `itemParams` để `AuctionService` kiểm tra chống đổi `ItemType`), `handleDeleteAuction(Request)`, `handleConfirmPayment(Request)` ủy quyền cho `AuctionService` (**ưu tiên lấy `currentUser.getId()`** làm `requesterId` để tránh giả mạo danh tính, fallback theo `username` chỉ khi test độc lập không login).
-  3. **Kiểm thử & CI:**
+  3. **Xây dựng `AdminDashboardView.fxml` + `AdminDashboardController.java` (Mục 3.1.1 — chuyển bớt từ Hùng sang):**
+     - Giao diện đồng bộ `theme.css`, có nút **"← Quay lại Sảnh"** (`/fxml/AuctionListView.fxml`) và giữ 0 lỗi Checkstyle.
+     - Tab/Bảng 1: **Quản lý Người dùng** (`AuctionClient.getInstance().getAllUsers()` — xem `id`, `username`, `email`, `role`, `balance` khớp `toUserMap`).
+     - Tab/Bảng 2: **Giám sát & Kiểm duyệt Phiên** (`getAuctions(true)` — xem toàn bộ phiên, nút **Hủy phiên** qua `cancelAuction` / **Xóa phiên** qua `deleteAuction`).
+  4. **Kiểm thử & CI:**
      - Bổ sung kịch bản test vào `FullSystemE2ETest.java` cho luồng `GET_ALL_USERS`, `UPDATE_AUCTION`, `DELETE_AUCTION`, `GET_AUCTIONS(includeClosed=true)` và `CONFIRM_PAYMENT` (`FINISHED -> PAID`).
      - Phối hợp Minh cập nhật `.github/workflows/maven-ci.yml` chạy `xvfb-run -a mvn clean verify checkstyle:check --batch-mode`.
 
 ---
 
-### 👤 4. ĐỖ MẠNH HÙNG — `AuctionClient` Disconnect, `SellerDashboard`, `AdminDashboard` & Lọc Sảnh
+### 👤 4. ĐỖ MẠNH HÙNG — `AuctionClient` Disconnect, `SellerDashboard` & Lọc Sảnh
 * **Nhánh làm việc:** `feature/w12-hung/dashboards-and-resilience`
 * **Công việc cụ thể (có thể code/test độc lập với giả lập `ServerSocket`):**
   1. **Nâng cấp `AuctionClient.java` (Mục 3.1.5):**
@@ -212,34 +222,27 @@ Tổng số `ActionType` sau khi mở rộng là **18 actions** (14 cũ + 4 mớ
      - Viết Unit Test trong `AuctionClientTest.java` dùng `ServerSocket` giả lập cho các API mới và test bắn `disconnectListener` khi Server đóng Socket đột ngột.
   2. **Nâng cấp `AuctionListView` & `AuctionListController` (Mục 3.1.4 & 3.1.5):**
      - Thêm `ComboBox` / `CheckBox` lọc danh sách: `"Phiên đang mở (OPEN / RUNNING)"` vs `"Tất cả phiên (gồm FINISHED, PAID, CANCELED)"` $\rightarrow$ gọi `getAuctions(includeClosed)`. Tô màu rõ `FINISHED`, `PAID`, `CANCELED`.
-     - Thêm nút **"Xem chi tiết"** gọi `SceneManager.switchScene("/fxml/ItemDetailView.fxml", ...)` (tên file do Tuấn làm).
-     - Thêm nút **"Quản lý SP (Seller)"** (chỉ hiện với `SELLER`) mở `/fxml/SellerDashboardView.fxml`, và nút **"Quản trị (Admin)"** (chỉ hiện với `ADMIN`) mở `/fxml/AdminDashboardView.fxml`.
+     - Thêm nút **"Xem chi tiết"** gọi `SceneManager.getInstance().switchScene("/fxml/ItemDetailView.fxml", ...)` (tên file do Quân làm), **hứng Controller trả về và gọi thẳng `controller.initData(selectedAuctionId)`** theo đúng quy ước mục 2.2.5.
+     - Thêm nút **"Quản lý SP (Seller)"** (chỉ hiện với `SELLER`) mở `/fxml/SellerDashboardView.fxml`, và nút **"Quản trị (Admin)"** (chỉ hiện với `ADMIN`) mở `/fxml/AdminDashboardView.fxml` (tên file do Sang làm).
      - Khi auto-refresh gặp lỗi (`setOnFailed` kể cả `silent=true`) hoặc nhận `disconnectListener`: đổi `lblStatus` sang màu đỏ `"Mất kết nối tới máy chủ! Bấm Làm mới để kết nối lại."`.
   3. **Xây dựng `SellerDashboardView.fxml` + `SellerDashboardController.java` (Mục 3.1.2 & 3.1.6):**
      - Lọc hiển thị danh sách phiên của chính `currentUser` (dùng `sellerUsername` hoặc `seller.id` trong JSON `toAuctionMap`, **không** dùng key `sellerId` cấp ngoài; gồm cả phiên đã đóng/hủy).
      - Có 4 nút thao tác rõ ràng: **Tạo mới** (`CreateAuctionView`), **Sửa sản phẩm** (mở `CreateAuctionView` qua `initEditData(auctionId)`: nạp dữ liệu cũ, quy đổi ngược `startTime`/`endTime` sang `txtStartDelayMinutes` và `txtDurationMinutes` của form hiện tại, khóa `ComboBox` loại sản phẩm để không đổi `ItemType`, và thêm `returnFxmlPath` để khi Lưu/Hủy ở Edit mode quay về đúng `/fxml/SellerDashboardView.fxml` thay vì cứng `/fxml/AuctionListView.fxml`), **Hủy phiên** (`CANCEL_AUCTION`), **Xóa phiên/SP** (`DELETE_AUCTION`).
-  4. **Xây dựng `AdminDashboardView.fxml` + `AdminDashboardController.java` (Mục 3.1.1):**
-     - Tab/Bảng 1: **Quản lý Người dùng** (`GET_ALL_USERS` — xem ID, username, email, role, balance).
-     - Tab/Bảng 2: **Giám sát & Kiểm duyệt Phiên** (`getAuctions(true)` — xem toàn bộ phiên, nút Hủy phiên / Xóa phiên vi phạm).
 
 ---
 
-### 👤 5. LÊ ANH TUẤN — Màn `ItemDetailView`, Báo Mất Mạng & `PAID` Trên `BiddingRoom`
-* **Nhánh làm việc:** `feature/w12-tuan/item-detail-and-payment`
+### 👤 5. LÊ ANH TUẤN — Báo Mất Mạng & Thanh Toán `PAID` Trên `BiddingRoom`
+* **Nhánh làm việc:** `feature/w12-tuan/bidding-room-resilience-and-paid`
 * **Công việc cụ thể (code độc lập bằng helper thuần & chữ ký từ Bước 0):**
-  1. **Xây dựng màn hình Chi tiết Sản phẩm riêng (`ItemDetailView.fxml` & `ItemDetailController.java` — Mục 3.1.6):**
-     - Giao diện đồng bộ `theme.css` (Ocean Blue), nhận `auctionId` qua `initData(String)` (fallback `AuctionListController.getSelectedAuctionId()`), gọi `GET_AUCTION_DETAIL`.
-     - Hiển thị đầy đủ: tên sản phẩm, loại (`ELECTRONICS`/`ART`/`VEHICLE`), thông số kỹ thuật (`specificDetails`), mô tả chi tiết (`description`), người bán, giá khởi điểm, giá hiện tại, bước giá, người dẫn đầu, số lượt bid, giờ bắt đầu, giờ kết thúc, trạng thái.
-     - Nút **"Vào phòng đấu giá"** (gọi `subscribeAuction`, rồi chuyển sang `BiddingRoomView` và **hứng Controller từ `SceneManager.switchScene(...)` để gọi thẳng `controller.initData(this.currentAuctionId)`**, tránh phụ thuộc fallback `AuctionListController.getSelectedAuctionId()` khi đi từ `SellerDashboard`) và nút **"← Quay lại Sảnh"**.
-  2. **Nâng cấp `BiddingRoomView.fxml` & `BiddingRoomController.java` (Mục 3.1.4 & 3.1.5):**
+  1. **Nâng cấp `BiddingRoomView.fxml` & `BiddingRoomController.java` (Mục 3.1.4 & 3.1.5):**
      - **Báo mất kết nối thụ động (`3.1.5`):** Đăng ký `disconnectListener` với `AuctionClient` trong `initData()` và gỡ trong `leaveRoom()`. Khi mất kết nối đột ngột lúc đang ở trong phòng: gọi `stopTimer()`, khóa bàn điều khiển đặt giá, hiện `Alert(ERROR, "Mất kết nối tới máy chủ", ...)` rõ ràng.
      - **Luồng xác nhận thanh toán `PAID` (`3.1.4`):**
        - Thêm nút **"✓ Xác nhận thanh toán"** (`confirmPaymentBtn`, mặc định ẩn `visible=false, managed=false`).
        - Chỉ bật hiển thị khi `status == FINISHED` **và** `currentUsername` trùng với `winnerUsername` (tài khoản là người thắng cuộc). Lưu ý tách `confirmPaymentBtn` khỏi `disableBiddingControls()` để khi phiên `FINISHED` khóa nút đặt giá thì nút xác nhận thanh toán của winner không bị vô hiệu hóa theo.
        - Khi bấm nút: gọi `AuctionClient.getInstance().confirmPayment(currentAuctionId)` trên `Task`; nếu Server trả `ERROR` thì bật `Alert(WARNING)` báo lỗi. Nếu trả `OK` thì cập nhật UI sang `PAID` và ẩn `confirmPaymentBtn` — **chỉ hiển thị duy nhất 1 `Alert(INFORMATION, "Thanh toán thành công", ...)`** (dùng cờ kiểm tra trạng thái hiện tại để không bật trùng lần 2 khi gói broadcast `AUCTION_STATUS_CHANGED("PAID")` từ Server đẩy về chính phòng đang mở).
        - Trong `onAuctionStatusUpdated`: xử lý riêng trường hợp nhận broadcast `newStatus == "PAID"` (cập nhật nhãn `PAID`, ẩn `confirmPaymentBtn`, chỉ bật thông báo nếu UI chưa ở trạng thái `PAID` chứ không lặp lại popup vừa kết thúc phiên).
-  3. **Helper & Unit Test Client:**
-     - Tạo `ItemDetailHelper.java` + `ItemDetailHelperTest.java` và mở rộng `BiddingRoomHelper.java` + `BiddingRoomHelperTest.java` (**cập nhật `isTerminalStatus(status)` nhận thêm `"PAID"` ngoài `"FINISHED"`/`"CANCELED"`**, test parse `PAID`, điều kiện hiện nút thanh toán `canConfirmPayment(status, winnerUsername, currentUsername)`, format chi tiết sản phẩm), đảm bảo 0 lỗi Checkstyle theo `config/checkstyle.xml`.
+  2. **Helper & Unit Test Client:**
+     - Mở rộng `BiddingRoomHelper.java` + `BiddingRoomHelperTest.java` (**cập nhật `isTerminalStatus(status)` nhận thêm `"PAID"` ngoài `"FINISHED"`/`"CANCELED"`**, test parse `PAID`, điều kiện hiện nút thanh toán `canConfirmPayment(status, winnerUsername, currentUsername)`), đảm bảo 0 lỗi Checkstyle theo `config/checkstyle.xml`.
 
 ---
 
@@ -251,7 +254,7 @@ Tổng số `ActionType` sau khi mở rộng là **18 actions** (14 cũ + 4 mớ
        │
        ├──► [Song song Backend]  Minh (DAO) ──► Quân (Service) ──► Sang (ClientHandler + E2E)
        │
-       └──► [Song song Frontend] Hùng (AuctionClient + Dashboards + Sảnh) & Tuấn (ItemDetail + BiddingRoom)
+       └──► [Song song Frontend] Hùng (AuctionClient + SellerDashboard + Sảnh), Tuấn (BiddingRoom), Quân (ItemDetail) & Sang (AdminDashboard)
                                         │
                                         ▼
                             [Chốt cuối: Minh + Sang]
