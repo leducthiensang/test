@@ -16,7 +16,7 @@
 Trước khi 5 người checkout nhánh cá nhân, **Nhóm trưởng (Sang)** chốt 1 commit nền lên `dev` (ngay sau khi đã merge `feature/w11-hung/ui-polish-resilience` vào `dev`):
 1. **`ActionType.java` & `ActionTypeTest.java`:** Thêm sẵn 4 action mới (`GET_ALL_USERS`, `UPDATE_AUCTION`, `DELETE_AUCTION`, `CONFIRM_PAYMENT`).
 2. **Khai báo đầy đủ 5 chữ ký dạng `default` method trong Interface DAO:** `ItemDAO` (`update`, `deleteById`) và `AuctionDAO` (`findAllAuctions`, `deleteAuction`, `updateAuction`) đúng theo Contract 2 (mặc định ném `UnsupportedOperationException` để 6 lớp cài đặt hiện có như `*DAOMySQLImpl`, `Stub*DAO`, `InMemory*DAO` vẫn biên dịch xanh trên `dev` mà Sang không phải chạm vào file của Minh và Quân).
-3. **Khai báo stub chữ ký trong `AuctionService.java` & đủ 7 method trong `AuctionClient.java`:** Gồm `getAllAuctions`, `updateAuctionItem`, `deleteAuction`, `confirmPayment` (bên `AuctionService`) và `getAuctions(boolean)`, `getAllUsers()`, `updateAuction(Map)`, `deleteAuction(String)`, `confirmPayment(String)`, `addDisconnectListener(Consumer<String>)`, `removeDisconnectListener(Consumer<String>)` (bên `AuctionClient`) để cả 5 người **import, gọi hàm và biên dịch ngay lập tức** mà không ai phải đợi ai!
+3. **Khai báo stub chữ ký trong `AuctionService.java`, `AuctionClient.java` & khung `ItemDetailController.java` + `ItemDetailView.fxml`:** Gồm `getAllAuctions`, `updateAuctionItem`, `deleteAuction`, `confirmPayment` (bên `AuctionService`), đủ 7 method (`getAuctions(boolean)`, `getAllUsers()`, `updateAuction(Map)`, `deleteAuction(String)`, `confirmPayment(String)`, `addDisconnectListener(Consumer<String>)`, `removeDisconnectListener(Consumer<String>)` bên `AuctionClient`), và khung rỗng `ItemDetailController` (`initData(String auctionId)`) + `ItemDetailView.fxml` để Hùng và cả 5 người **import, gọi hàm và biên dịch ngay lập tức** mà không ai phải đợi ai!
 4. **Quy chuẩn Checkstyle & Coverage chung khi code `w12`:** Mặc dù `pom.xml` hiện vẫn giữ `<failsOnError>false</failsOnError>` tới Đợt cuối, cả 5 thành viên **bắt buộc** tự chạy `mvn checkstyle:check -Dcheckstyle.configLocation=config/checkstyle.xml` cho các file mới/sửa của mình trước khi mở PR để tránh dồn lỗi sang Minh; đồng thời giữ code trong 3 Controller JavaFX mới (`ItemDetailController`, `AdminDashboardController`, `SellerDashboardController`) thật gọn (tách logic xử lý dữ liệu ra Helper có JUnit test) để cổng JaCoCo $\ge 60\%$ ở Đợt cuối đạt dễ dàng.
 
 > [!IMPORTANT]
@@ -254,7 +254,11 @@ Tổng số `ActionType` sau khi mở rộng là **18 actions** (14 cũ + 4 mớ
        │
        ├──► [Song song Backend]  Minh (DAO) ──► Quân (Service) ──► Sang (ClientHandler + E2E)
        │
-       └──► [Song song Frontend] Hùng (AuctionClient + SellerDashboard + Sảnh), Tuấn (BiddingRoom), Quân (ItemDetail) & Sang (AdminDashboard)
+       └──► [Song song Frontend]
+                ├── Hùng (AuctionClient + SellerDashboard + Sảnh)
+                ├── Tuấn (BiddingRoom)
+                ├── Quân (ItemDetail)
+                └── Sang (AdminDashboard)
                                         │
                                         ▼
                             [Chốt cuối: Minh + Sang]
