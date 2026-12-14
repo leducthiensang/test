@@ -17,9 +17,9 @@
 ```text
 Entity (abstract: id, createdAt)
  ├── User (abstract: username, passwordHash, salt, email, role, displayProfile())
- │    ├── Bidder (balance, maxAutoBid, placeBid())
- │    ├── Seller (items, createAuction(), addItem(), cancelAuction())
- │    └── Admin  (manageUser(), cancelAuction())
+ │    ├── Bidder (balance, getBalance(), setBalance(), displayProfile())
+ │    ├── Seller (displayProfile())
+ │    └── Admin  (displayProfile())
  ├── Item (abstract: title, description, startingPrice, type, getSpecificDetails())
  │    ├── Electronics (brand, warrantyMonths)
  │    ├── Art         (artist, creationYear)
@@ -45,10 +45,10 @@ Enum & Policy & Manager:
 - **Trả lời chi tiết:**
   - Nhóm đặt toàn bộ lớp miền nghiệp vụ trong `auction-server/src/main/java/com/auction/server/domain/model/`, kế thừa từ lớp gốc trừu tượng `Entity` (cung cấp `id` dạng UUID và `createdAt`):
     1. **Nhóm người dùng (`domain.model.user`):**
-       - `User` (`abstract`): lưu thông tin chung (`username`, `passwordHash`, `salt`, `email`, `Role`) và hợp đồng `displayProfile()`.
-       - `Bidder`: đại diện người mua, bổ sung `balance` (ví tiền), `maxAutoBid` và hành vi `placeBid(Auction, double)`.
-       - `Seller`: đại diện người bán, quản lý danh sách `items` và tạo/hủy phiên (`createAuction`, `cancelAuction`, `addItem`, `updateItem`, `deleteItem`).
-       - `Admin`: đại diện quản trị viên, có `manageUser(User)` và `cancelAuction(String)`.
+       - `User` (`abstract`): lưu thông tin chung (`username`, `passwordHash`, `salt`, `email`, `Role`) và hợp đồng trừu tượng `displayProfile()`.
+       - `Bidder`: đại diện người mua, bổ sung ví tiền `balance` (cùng `getBalance()`, `setBalance()` chặn số dư âm) và ghi đè `displayProfile()`.
+       - `Seller`: đại diện người bán (`Role.SELLER`, dùng để phân biệt quyền tạo/sửa/xóa/hủy phiên trong `AuctionService`) và ghi đè `displayProfile()`.
+       - `Admin`: đại diện quản trị viên (`Role.ADMIN`, dùng để phân quyền giám sát/hủy phiên và xem danh sách người dùng) và ghi đè `displayProfile()`.
     2. **Nhóm sản phẩm (`domain.model.item`):**
        - `Item` (`abstract`): chứa `title`, `description`, `startingPrice`, `ItemType` và phương thức trừu tượng `getSpecificDetails()`.
        - 3 lớp con chuyên biệt: `Electronics` (`brand`, `warrantyMonths`), `Art` (`artist`, `creationYear`), `Vehicle` (`model`, `mileage`).
@@ -87,14 +87,12 @@ Enum & Policy & Manager:
 
 ---
 
-#### Câu 4: Tại sao `Seller` và `Admin` đều có phương thức `cancelAuction(String)` trong Domain Model, nhưng khi chạy Socket Server lại gọi qua `AuctionService.cancelAuction(...)`?
+#### Câu 4: Tại sao `Seller` và `Admin` trong Domain Model chỉ giữ trạng thái định danh và `displayProfile()`, còn các thao tác tạo/hủy phiên, đặt giá lại đặt ở `AuctionService` và `Auction`?
 - **Trả lời chi tiết:**
-  - Phương thức `Seller.cancelAuction(String)` và `Admin.cancelAuction(String)` thể hiện hành vi đúng vai trò ở tầng Domain Model trên bộ nhớ (kiểm tra quyền sở hữu đối với `Seller`, kiểm tra trạng thái không phải `FINISHED`/`PAID` rồi đổi sang `CANCELED` trên `AuctionManager`).
-  - Tuy nhiên khi chạy kiến trúc Client–Server có MySQL và ví ký quỹ, hủy phiên không chỉ là đổi biến `status` trên RAM mà còn phải:
-    1. Nạp phiên từ DB nếu chưa có trên RAM (`getAuctionOrLoad`).
-    2. Cập nhật `status = CANCELED` xuống MySQL (`auctionDAO.updateStatus`).
-    3. Hoàn lại số tiền đang bị phong tỏa cho `currentWinner` (`refundUser`).
-  - Vì vậy, tầng Domain giữ đúng bản chất nghiệp vụ thuần (không phụ thuộc DAO), còn `AuctionService.cancelAuction` đứng ở tầng điều phối nghiệp vụ để kết hợp cả Model + DAO + hoàn tiền giao dịch.
+  - Kiến trúc của nhóm tách rạch ròi giữa **Domain Entity** (lưu dữ liệu hợp lệ của thực thể, bất biến nghiệp vụ và phân loại vai trò) với **Service Layer** (`AuctionService`, `UserService`):
+    1. **Một thao tác nghiệp vụ liên quan tới nhiều thực thể & hạ tầng:** Ví dụ khi đặt giá (`AuctionService.processBid`) hoặc hủy phiên (`AuctionService.cancelAuction`), hệ thống phải đồng thời nạp phiên từ CSDL (`getAuctionOrLoad`), lấy khóa `ReentrantLock` theo phiên và theo user, trừ/hoàn tiền ví `Bidder`, lưu xuống MySQL qua `AuctionDAO`/`UserDAO` và phát sóng realtime qua `AuctionObserver`.
+    2. **Tránh phụ thuộc ngược từ Domain vào DAO/DB:** Nếu đưa các hàm `createAuction`, `cancelAuction`, `manageUser` trực tiếp vào `Seller`/`Admin`, hoặc chúng phải gọi DAO (làm Domain Model phụ thuộc tầng lưu trữ), hoặc chỉ đổi được dữ liệu trên RAM mà không đồng bộ DB/ví tiền.
+  - Vì vậy, nhóm đặt hành vi điều phối ở `AuctionService`, đặt hành vi cốt lõi của phiên đấu giá ở `Auction` (`placeBid`, `determineWinner`, `extendEndTime`, `confirmPayment`), còn `Bidder`, `Seller`, `Admin` giữ phần thuộc tính đặc thù (`balance` ở `Bidder`), đa hình `displayProfile()` và phân loại kiểu an toàn khi kiểm tra quyền (`user instanceof Seller`, `user instanceof Bidder`, `Role.ADMIN`). Nhờ dọn gọn các phương thức dư không dùng ở runtime, cả 3 lớp con đều không còn code chết (đạt 100% line coverage trên JaCoCo).
 
 ---
 
@@ -107,9 +105,9 @@ Enum & Policy & Manager:
   1. **Encapsulation (Đóng gói):**
      - Mọi thuộc tính trạng thái trong `Entity`, `User`, `Bidder`, `Seller`, `Item`, `Auction`, `Bid` đều để `private`.
      - Validate đầu vào ngay trong setter/constructor: `User.setUsername` chặn null/rỗng, `User.setEmail` kiểm tra chứa `@`, `Bidder.setBalance` chặn số dư âm, `Item.setStartingPrice` chặn giá `<= 0`, `Art.validateCreationYear` chặn năm `<= 0` hoặc lớn hơn năm hiện tại.
-     - Bảo vệ tập hợp nội bộ khỏi bị sửa lén từ bên ngoài: `Auction.getBidHistory()` sao chép sang `new ArrayList<>(bidHistory)` rồi bọc `Collections.unmodifiableList(...)` bên trong `ReentrantLock`; `Seller.getItems()` trả về `Collections.unmodifiableList(items)`.
+     - Bảo vệ tập hợp nội bộ khỏi bị sửa lén từ bên ngoài: `Auction.getBidHistory()` sao chép sang `new ArrayList<>(bidHistory)` rồi bọc `Collections.unmodifiableList(...)` bên trong `ReentrantLock`.
   2. **Inheritance (Kế thừa):**
-     - Cây `User`: `Entity` → `User` → `Bidder`, `Seller`, `Admin` (tái sử dụng `id`, `createdAt`, `username`, `passwordHash`, `salt`, `email`, `role`, `login()`).
+     - Cây `User`: `Entity` → `User` → `Bidder`, `Seller`, `Admin` (tái sử dụng `id`, `createdAt`, `username`, `passwordHash`, `salt`, `email`, `role`).
      - Cây `Item`: `Entity` → `Item` → `Electronics`, `Art`, `Vehicle` (tái sử dụng `title`, `description`, `startingPrice`, `type`, các hàm `validateTitle`, `validateStartingPrice`).
      - Cây ngoại lệ: `RuntimeException` → `AuctionException` → `AuctionClosedException`, `AuthenticationException`, `InvalidBidException`.
   3. **Abstraction (Trừu tượng hóa):**
@@ -126,7 +124,7 @@ Enum & Policy & Manager:
        - `SceneManager.switchScene(String)` và `SceneManager.switchScene(String, String)`.
        - `ClientHandler` có 3 constructor nạp chồng phục vụ test đơn vị và chạy server đầy đủ.
 - **Tóm tắt nói miệng (45 giây):**
-  > *"Nhóm áp dụng đầy đủ 4 nguyên lý OOP: Đóng gói bằng field `private`, validate trong constructor/setter và `unmodifiableList` cho `bidHistory`/`items`; Kế thừa theo 3 cây `Entity -> User -> Bidder/Seller/Admin`, `Entity -> Item -> Electronics/Art/Vehicle` và cây `AuctionException`; Trừu tượng bằng `abstract class` (`Entity`, `User`, `Item`) và `interface` (`AuctionObserver`, `*DAO`, `ConnectionProvider`); Đa hình cả lúc biên dịch (nạp chồng constructor tạo mới vs nạp từ DB) lẫn lúc chạy (override `getSpecificDetails()`, `displayProfile()`, và thay thế MySQL/H2 qua `ConnectionProvider`)."*
+  > *"Nhóm áp dụng đầy đủ 4 nguyên lý OOP: Đóng gói bằng field `private`, validate trong constructor/setter và `unmodifiableList` cho `bidHistory`; Kế thừa theo 3 cây `Entity -> User -> Bidder/Seller/Admin`, `Entity -> Item -> Electronics/Art/Vehicle` và cây `AuctionException`; Trừu tượng bằng `abstract class` (`Entity`, `User`, `Item`) và `interface` (`AuctionObserver`, `*DAO`, `ConnectionProvider`); Đa hình cả lúc biên dịch (nạp chồng constructor tạo mới vs nạp từ DB) lẫn lúc chạy (override `getSpecificDetails()`, `displayProfile()`, và thay thế MySQL/H2 qua `ConnectionProvider`)."*
 
 ---
 
@@ -144,11 +142,10 @@ Enum & Policy & Manager:
 
 #### Câu 7: Tại sao `User` không phải là một lớp cụ thể với trường `role` là đủ, mà phải tách thành 3 lớp con `Bidder`, `Seller`, `Admin`?
 - **Trả lời chi tiết:**
-  - Mỗi vai trò có **trạng thái và hành vi đặc thù** khác nhau:
-    - Chỉ `Bidder` có ví tiền (`balance`), `maxAutoBid` và quyền `placeBid(...)`. Nếu để `balance` trên `User`, tài khoản `Admin` hay `Seller` sẽ mang dữ liệu dư thừa không hợp lý về mặt miền nghiệp vụ.
-    - Chỉ `Seller` sở hữu danh sách `items` và hành vi tạo/quản lý sản phẩm (`addItem`, `updateItem`, `deleteItem`, `createAuction`).
-    - `Admin` có hành vi quản trị toàn cục (`manageUser`, `cancelAuction` không phụ thuộc quyền sở hữu người bán).
-  - Ngoài ra, tách thành 3 lớp con giúp trình biên dịch và tầng Service kiểm tra kiểu an toàn (`if (user instanceof Seller seller)`, `if (user instanceof Bidder bidder)`) thay vì kiểm tra `role` rời rạc khắp nơi.
+  - Mỗi vai trò có **trạng thái và cách biểu diễn hồ sơ khác nhau**:
+    - Chỉ `Bidder` có ví tiền (`balance`, kèm ràng buộc `balance >= 0` trong `setBalance`). Nếu để `balance` trên `User`, tài khoản `Admin` hay `Seller` sẽ mang trường số dư dư thừa không hợp lý về mặt miền nghiệp vụ.
+    - Mỗi lớp con ghi đè `displayProfile()` theo định dạng riêng (`[BIDDER]` kèm `Balance`, `[SELLER]`, `[ADMIN]`).
+  - Ngoài ra, tách thành 3 lớp con giúp trình biên dịch và tầng `AuctionService` kiểm tra kiểu an toàn (`if (user instanceof Seller seller)`, `if (user instanceof Bidder bidder)`) khi tạo phiên hoặc đặt giá, và `UserDAOMySQLImpl` ánh xạ trực tiếp bản ghi DB thành đúng thực thể vai trò tương ứng.
 - **Giảng viên hỏi xoáy thêm:**
   - *Hỏi: Nếu một tài khoản vừa muốn mua vừa muốn bán (như eBay/Shopee) thì cây kế thừa hiện tại gặp hạn chế gì?*
     - **Đáp:** Trong phạm vi đồ án quy định 1 user mang 1 `Role` cố định (`BIDDER`, `SELLER` hoặc `ADMIN`), mô hình kế thừa đơn rất gọn và rõ OOP. Nếu mở rộng cho phép 1 tài khoản vừa mua vừa bán, kế thừa cứng `Bidder`/`Seller extends User` sẽ khó gộp 2 vai trò; khi đó nên chuyển sang **Composition over Inheritance** (một `User` sở hữu `Set<Role>` và gắn thêm module `Wallet` cho tính năng mua + `SellerProfile` cho tính năng bán).
@@ -157,7 +154,7 @@ Enum & Policy & Manager:
 
 #### Câu 8: Trong `Auction` và `User`, có chỗ nào vi phạm tính đóng gói không? Nhóm xử lý dữ liệu nhạy cảm hoặc dữ liệu lồng nhau thế nào?
 - **Trả lời chi tiết:**
-  - **Bảo vệ danh sách:** `Auction.getBidHistory()` không trả tham chiếu trực tiếp tới `bidHistory`, mà khóa `lock.lock()` rồi copy thành `Collections.unmodifiableList(new ArrayList<>(bidHistory))`. Tương tự, `Seller.getItems()` trả về `Collections.unmodifiableList(items)`. Nhờ vậy bên ngoài không thể `.add()` hay `.clear()` phá hỏng dữ liệu, đồng thời tránh `ConcurrentModificationException` khi duyệt danh sách lúc luồng khác đang ghi.
+  - **Bảo vệ danh sách:** `Auction.getBidHistory()` không trả tham chiếu trực tiếp tới `bidHistory`, mà khóa `lock.lock()` rồi copy thành `Collections.unmodifiableList(new ArrayList<>(bidHistory))`. Nhờ vậy bên ngoài không thể `.add()` hay `.clear()` phá hỏng dữ liệu, đồng thời tránh `ConcurrentModificationException` khi duyệt danh sách lúc luồng khác đang ghi.
   - **Bảo vệ dữ liệu nhạy cảm (`passwordHash`, `salt`):** Dù `User` có `getPasswordHash()` và `getSalt()` phục vụ `UserService` và `UserDAOMySQLImpl`, khi trả dữ liệu qua mạng ở `ClientHandler.toUserMap(User)` nhóm **tuyệt đối không đưa `passwordHash` và `salt` vào JSON**, chỉ gửi `id`, `username`, `email`, `role`, `balance`.
   - **Điểm có thể siết chặt thêm (trả lời ghi điểm nếu được hỏi):** `User` hiện vẫn có `public void setRole(Role)` và `public void setPasswordHash(String)` (do `UserService.register` cần ghi đè `passwordHash` từ mật khẩu thô sang mã băm và gán `salt`). Để chặt chẽ hơn nữa, có thể chuyển `UserService` dùng một hàm chuyên biệt như `applyHashedPassword(String salt, String hash)` hoặc truyền mật khẩu đã băm ngay từ đầu để tránh trường `passwordHash` tạm thời giữ mật khẩu thô lúc đăng ký.
 
@@ -175,7 +172,7 @@ Enum & Policy & Manager:
      - **Vấn đề giải quyết:** Đảm bảo toàn bộ hệ thống chỉ có **1 nguồn quản lý phiên trên RAM** (`AuctionManager`), **1 trình quản lý kết nối/phòng socket** (`ClientManager`), **1 cấu hình DB** (`DatabaseConnection`), và phía Client chỉ giữ **1 kết nối Socket + 1 Stage** (`AuctionClient`, `SceneManager`).
   2. **Simple Factory Pattern (`ItemFactory`):**
      - Áp dụng ở `ItemFactory.createItem(ItemType type, Map<String, Object> params)`.
-     - **Vấn đề giải quyết:** Tách logic kiểm tra tham số đặc thù và khởi tạo `Electronics`, `Art`, `Vehicle` khỏi `AuctionService` và `Seller`. Khi Client gửi JSON `CREATE_AUCTION`, `AuctionService` không cần `new` trực tiếp từng lớp con.
+     - **Vấn đề giải quyết:** Tách logic kiểm tra tham số đặc thù và khởi tạo `Electronics`, `Art`, `Vehicle` khỏi `AuctionService`. Khi Client gửi JSON `CREATE_AUCTION`, `AuctionService` không cần `new` trực tiếp từng lớp con.
   3. **Observer Pattern (`AuctionObserver` & `ServerAuctionObserver`):**
      - Subject là `Auction` (quản lý danh sách `CopyOnWriteArrayList<AuctionObserver>`), Observer interface là `AuctionObserver` (`onNewBidPlaced`, `onAuctionStatusChanged`), Concrete Observer là `ServerAuctionObserver`.
      - **Vấn đề giải quyết:** Tách nghiệp vụ đấu giá khỏi Socket. `Auction` không biết gì về `Socket` hay `ClientManager`, nhưng hễ có bid mới hoặc đổi trạng thái là `ServerAuctionObserver` tự động broadcast tới mọi Client trong phòng.
